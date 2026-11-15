@@ -78,7 +78,8 @@ object CacheSpec extends ZIOSpecDefault {
           for {
             ref          <- Ref.make(0)
             lookup        = Lookup((n: Int) => ref.updateAndGet(_ + 1).as(n))
-            cache        <- Cache.makeWith(10, lookup)(TimeToLive.jittered(_ => duration.seconds, 1, 2))
+            ttl           = TimeToLive.jittered[Nothing, Int]((_: Exit[Nothing, Int]) => duration.seconds, 1, 2)
+            cache        <- Cache.makeWith(10, lookup)(ttl)
             _            <- cache.get(1)
             lookupCount1 <- ref.get
             _            <- TestClock.adjust((duration / 10).seconds)
@@ -91,7 +92,13 @@ object CacheSpec extends ZIOSpecDefault {
             lookupCount1 == 1 && lookupCount2 == 1 && lookupCount3 == 2
           )
         }
-      } @@ TestAspect.samples(10)
+      } @@ TestAspect.samples(10),
+      test("jitter can be used with a failing lookup") {
+        val timeToLive: Exit[String, Int] => Duration =
+          TimeToLive.jittered((_: Exit[String, Int]) => 1.minute, min = 1.0, max = 1.0)
+
+        assertTrue(timeToLive(Exit.fail("boom")) == 1.minute)
+      }
     ),
     suite("`refresh` method")(
       test("should update the cache with a new value") {

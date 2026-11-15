@@ -31,11 +31,11 @@ object TimeToLive {
    * The `min` and `max` parameters control the bounds within which the base
    * time to live is randomly scaled.
    */
-  def jittered[Value](
-    timeToLive: Exit[Nothing, Value] => Duration,
+  def jittered[Error, Value](
+    timeToLive: Exit[Error, Value] => Duration,
     min: Double,
     max: Double
-  ): Exit[Nothing, Value] => Duration = { (exit: Exit[Nothing, Value]) =>
+  ): Exit[Error, Value] => Duration = { (exit: Exit[Error, Value]) =>
     val d        = timeToLive(exit).toNanos
     val random   = scala.util.Random.nextDouble()
     val jittered = d * min * (1 - random) + d * max * random
