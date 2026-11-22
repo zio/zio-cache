@@ -98,6 +98,24 @@ object CacheSpec extends ZIOSpecDefault {
           TimeToLive.jittered((_: Exit[String, Int]) => 1.minute, min = 1.0, max = 1.0)
 
         assertTrue(timeToLive(Exit.fail("boom")) == 1.minute)
+      },
+      test("jitter rejects a negative min") {
+        assertZIO(
+          ZIO
+            .attempt(
+              TimeToLive.jittered[String, Int]((_: Exit[String, Int]) => 1.minute, min = -0.1, max = 1.1)
+            )
+            .exit
+        )(fails(isSubtype[IllegalArgumentException](anything)))
+      },
+      test("jitter rejects a min greater than max") {
+        assertZIO(
+          ZIO
+            .attempt(
+              TimeToLive.jittered[String, Int]((_: Exit[String, Int]) => 1.minute, min = 1.1, max = 0.9)
+            )
+            .exit
+        )(fails(isSubtype[IllegalArgumentException](anything)))
       }
     ),
     suite("`refresh` method")(
