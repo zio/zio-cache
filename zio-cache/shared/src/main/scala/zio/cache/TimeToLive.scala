@@ -31,6 +31,8 @@ object TimeToLive {
    * The `min` and `max` parameters control the bounds within which the base
    * time to live is randomly scaled. `min` must be non-negative and must not be
    * greater than `max`.
+   *
+   * A time to live of `Duration.Infinity` is returned unchanged.
    */
   def jittered[Error, Value](
     timeToLive: Exit[Error, Value] => Duration,
@@ -43,10 +45,14 @@ object TimeToLive {
     )
 
     (exit: Exit[Error, Value]) => {
-      val d        = timeToLive(exit).toNanos
-      val random   = scala.util.Random.nextDouble()
-      val jittered = d * min * (1 - random) + d * max * random
-      zio.Duration.fromNanos(jittered.toLong)
+      val ttl = timeToLive(exit)
+      if (ttl == Duration.Infinity) ttl
+      else {
+        val d        = ttl.toNanos
+        val random   = scala.util.Random.nextDouble()
+        val jittered = d * min * (1 - random) + d * max * random
+        Duration.fromNanos(jittered.toLong)
+      }
     }
   }
 }

@@ -99,6 +99,12 @@ object CacheSpec extends ZIOSpecDefault {
 
         assertTrue(timeToLive(Exit.fail("boom")) == 1.minute)
       },
+      test("jitter keeps an infinite time to live unchanged") {
+        val timeToLive: Exit[String, Int] => Duration =
+          TimeToLive.jittered((_: Exit[String, Int]) => Duration.Infinity, min = 0.9, max = 1.1)
+
+        assertTrue(timeToLive(Exit.fail("boom")) == Duration.Infinity)
+      },
       test("jitter rejects a negative min") {
         assertZIO(
           ZIO
