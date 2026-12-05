@@ -75,18 +75,35 @@ object CacheSpec extends ZIOSpecDefault {
       }
     ),
     suite("TimeToLive")(
-      test("jittered time to live stays within the given bounds and varies") {
-        val timeToLive: Exit[String, Int] => Duration = _ => 10.seconds
-        val random                                    = new scala.util.Random(0L)
-        val jittered =
-          TimeToLive.jittered(timeToLive, min = 0.5, max = 1.5, () => random.nextDouble())
+      test("jittered time to live stays within the given bounds") {
+        check(Gen.long(1, 1000000), Gen.double(0.0, 3.0), Gen.double(0.0, 3.0), Gen.double(0.0, 1.0)) {
+          (seconds, a, b, random) =>
+            val min  = math.min(a, b)
+            val max  = math.max(a, b)
+            val base = seconds.seconds
+            val jittered =
+              TimeToLive.jittered[String, Int]((_: Exit[String, Int]) => base, min = min, max = max, () => random)
 
-        val samples = List.fill(100)(jittered(Exit.succeed(1)).toNanos)
+            val result = jittered(Exit.succeed(1)).toNanos
 
-        assertTrue(
-          samples.forall(nanos => nanos >= 5.seconds.toNanos && nanos <= 15.seconds.toNanos),
-          samples.distinct.size > 1
+            assertTrue(
+              result >= (base.toNanos * min).toLong,
+              result <= (base.toNanos * max).toLong
+            )
+        }
+      },
+      test("jittered time to live varies between samples") {
+        val factors = Iterator(0.0, 0.25, 0.5, 0.75)
+        val jittered = TimeToLive.jittered[String, Int](
+          (_: Exit[String, Int]) => 10.seconds,
+          min = 0.5,
+          max = 1.5,
+          () => factors.next()
         )
+
+        val samples = List.fill(4)(jittered(Exit.succeed(1)).toNanos)
+
+        assertTrue(samples.distinct.size > 1)
       },
       test("jittered time to live is applied to failed lookups") {
         val timeToLive: Exit[String, Int] => Duration =
