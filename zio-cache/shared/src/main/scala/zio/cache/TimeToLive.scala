@@ -18,6 +18,8 @@ package zio.cache
 
 import zio.{Duration, Exit}
 
+import java.util.concurrent.ThreadLocalRandom
+
 /**
  * Helpers for building time to live functions, as accepted by `Cache.makeWith`
  * and `ScopedCache.makeWith`.
@@ -25,19 +27,38 @@ import zio.{Duration, Exit}
 object TimeToLive {
 
   /**
-   * Returns a time to live function that adds randomized jitter to the base
-   * time to live.
+   * Returns a time to live function that adds random jitter to the time to live
+   * computed by the specified function.
    *
-   * The `min` and `max` parameters control the bounds within which the base
-   * time to live is randomly scaled. `min` must be non-negative and must not be
-   * greater than `max`.
+   * The `min` and `max` parameters are the factors that bound the returned time
+   * to live: every result lies between `timeToLive(exit) * min` and
+   * `timeToLive(exit) * max`. For example, `min = 0.9` and `max = 1.1` spread
+   * the time to live by ±10%. Jitter helps prevent many entries from expiring
+   * at the same time, which would make all their lookups run at once.
    *
-   * A time to live of `Duration.Infinity` is returned unchanged.
+   * `min` must be non-negative and not greater than `max`. A time to live of
+   * `Duration.Infinity` is returned unchanged.
    */
   def jittered[Error, Value](
     timeToLive: Exit[Error, Value] => Duration,
     min: Double,
     max: Double
+  ): Exit[Error, Value] => Duration =
+    jittered(timeToLive, min, max, () => ThreadLocalRandom.current().nextDouble())
+
+  /**
+   * Returns a time to live function that adds random jitter to the time to live
+   * computed by the specified function, using the specified source of
+   * randomness.
+   *
+   * `random` must return a value in the range `[0, 1)`. This variant is useful
+   * for tests that need deterministic jitter.
+   */
+  def jittered[Error, Value](
+    timeToLive: Exit[Error, Value] => Duration,
+    min: Double,
+    max: Double,
+    random: () => Double
   ): Exit[Error, Value] => Duration = {
     require(
       0.0 <= min && min <= max,
@@ -48,10 +69,8 @@ object TimeToLive {
       val ttl = timeToLive(exit)
       if (ttl == Duration.Infinity) ttl
       else {
-        val d        = ttl.toNanos
-        val random   = scala.util.Random.nextDouble()
-        val jittered = d * min * (1 - random) + d * max * random
-        Duration.fromNanos(jittered.toLong)
+        val factor = min + (max - min) * random()
+        Duration.fromNanos((ttl.toNanos * factor).toLong)
       }
     }
   }

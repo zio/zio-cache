@@ -72,40 +72,35 @@ object CacheSpec extends ZIOSpecDefault {
             expected <- ZIO.foreachPar(1 to 100)(hash(salt))
           } yield assertTrue(actual == expected)
         }
+      }
+    ),
+    suite("TimeToLive")(
+      test("jittered time to live stays within the given bounds and varies") {
+        val timeToLive: Exit[String, Int] => Duration = _ => 10.seconds
+        val random                                    = new scala.util.Random(0L)
+        val jittered =
+          TimeToLive.jittered(timeToLive, min = 0.5, max = 1.5, () => random.nextDouble())
+
+        val samples = List.fill(100)(jittered(Exit.succeed(1)).toNanos)
+
+        assertTrue(
+          samples.forall(nanos => nanos >= 5.seconds.toNanos && nanos <= 15.seconds.toNanos),
+          samples.distinct.size > 1
+        )
       },
-      test("jitter") {
-        check(Gen.int(20, 100)) { duration =>
-          for {
-            ref          <- Ref.make(0)
-            lookup        = Lookup((n: Int) => ref.updateAndGet(_ + 1).as(n))
-            ttl           = TimeToLive.jittered[Nothing, Int]((_: Exit[Nothing, Int]) => duration.seconds, 1, 2)
-            cache        <- Cache.makeWith(10, lookup)(ttl)
-            _            <- cache.get(1)
-            lookupCount1 <- ref.get
-            _            <- TestClock.adjust((duration / 10).seconds)
-            _            <- cache.get(1)
-            lookupCount2 <- ref.get
-            _            <- TestClock.adjust((duration * 2).seconds)
-            _            <- cache.get(1)
-            lookupCount3 <- ref.get
-          } yield assertTrue(
-            lookupCount1 == 1 && lookupCount2 == 1 && lookupCount3 == 2
-          )
-        }
-      } @@ TestAspect.samples(10),
-      test("jitter can be used with a failing lookup") {
+      test("jittered time to live is applied to failed lookups") {
         val timeToLive: Exit[String, Int] => Duration =
           TimeToLive.jittered((_: Exit[String, Int]) => 1.minute, min = 1.0, max = 1.0)
 
         assertTrue(timeToLive(Exit.fail("boom")) == 1.minute)
       },
-      test("jitter keeps an infinite time to live unchanged") {
+      test("jittered keeps an infinite time to live unchanged") {
         val timeToLive: Exit[String, Int] => Duration =
           TimeToLive.jittered((_: Exit[String, Int]) => Duration.Infinity, min = 0.9, max = 1.1)
 
         assertTrue(timeToLive(Exit.fail("boom")) == Duration.Infinity)
       },
-      test("jitter rejects a negative min") {
+      test("jittered rejects a negative min") {
         assertZIO(
           ZIO
             .attempt(
@@ -114,7 +109,7 @@ object CacheSpec extends ZIOSpecDefault {
             .exit
         )(fails(isSubtype[IllegalArgumentException](anything)))
       },
-      test("jitter rejects a min greater than max") {
+      test("jittered rejects a min greater than max") {
         assertZIO(
           ZIO
             .attempt(
