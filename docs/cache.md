@@ -56,6 +56,22 @@ val profiles: UIO[Cache[String, String, Int]] =
   )
 ```
 
+### Jitter
+
+To avoid many entries expiring at the same time, wrap the time to live function with `TimeToLive.jittered`. It scales each time to live by a random factor between `min` and `max`:
+
+```scala mdoc:compile-only
+import zio._
+import zio.cache.{Cache, Lookup, TimeToLive}
+
+val cache: UIO[Cache[String, Nothing, Int]] =
+  Cache.makeWith(capacity = 100, lookup = Lookup((input: String) => ZIO.succeed(input.length)))(
+    TimeToLive.jittered[Nothing, Int](_ => 1.minute, min = 0.9, max = 1.1)
+  )
+```
+
+The factors must be non-negative and `min` must not be greater than `max`. For example, `0.9` and `1.1` spread the time to live by ±10%. An infinite time to live is returned unchanged.
+
 ## Custom Keys
 
 By default, the key of a cache entry is the input of the lookup function. The `Cache.makeWithKey` constructor accepts a `keyBy` function that converts each input into the key stored in the cache. Use it when the input is large and only a part of it identifies the value:
