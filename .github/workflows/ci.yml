@@ -56,6 +56,8 @@ jobs:
       run: free --si -tmws 10 & sbt --no-colors docs/clean; sbt --no-colors docs/buildWebsite
     - name: Check docs build on a fresh ZIO website
       run: free --si -tmws 10 & sbt --no-colors docs/checkDocsOnFreshWebsite
+    - name: Check README generation
+      run: free --si -tmws 10 & sbt --no-colors docs/generateReadme
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -101,6 +103,10 @@ jobs:
         - ++2.13.x zioCacheNative
         - ++3.x zioCacheNative
     steps:
+    - name: Git Checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: '0'
     - name: Setup Scala
       uses: actions/setup-java@v6.3.0
       with:
@@ -111,10 +117,6 @@ jobs:
       uses: sbt/setup-sbt@v1.5.7
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
-    - name: Git Checkout
-      uses: actions/checkout@v7.0.1
-      with:
-        fetch-depth: '0'
     - name: Test
       run: free --si -tmws 10 & sbt --no-colors ${{ matrix.scala-project }}/test
   update-readme:
@@ -244,7 +246,7 @@ jobs:
     - name: Cache Dependencies
       uses: coursier/cache-action@v9.0.1
     - name: Setup NodeJs
-      uses: actions/setup-node@v7.1.0
+      uses: actions/setup-node@v7.2.0
       with:
         node-version: 24.22.1
         registry-url: https://registry.npmjs.org
