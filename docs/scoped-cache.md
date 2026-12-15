@@ -73,6 +73,31 @@ val connections: URIO[Scope, ScopedCache[String, Throwable, Connection]] =
   )
 ```
 
+### Jitter
+
+To spread the expiry times of many resources, wrap the time to live function with `TimeToLive.jittered`. It scales each time to live by a random factor between `min` and `max`:
+
+```scala mdoc:compile-only
+import zio._
+import zio.cache.{ScopedCache, ScopedLookup, TimeToLive}
+
+final case class Connection(url: String)
+
+val openConnection: ScopedLookup[String, Scope, Nothing, Connection] =
+  ScopedLookup { (url: String) =>
+    ZIO.acquireRelease(ZIO.succeed(Connection(url)))(connection =>
+      ZIO.debug(s"Closing connection to ${connection.url}")
+    )
+  }
+
+val connections: URIO[Scope, ScopedCache[String, Nothing, Connection]] =
+  ScopedCache.makeWith(capacity = 10, scopedLookup = openConnection)(
+    TimeToLive.jittered[Nothing, Connection](_ => 1.minute, min = 0.9, max = 1.1)
+  )
+```
+
+The factors must be non-negative and `min` must not be greater than `max`; `0.9` and `1.1`, for example, spread the time to live by ±10%. An infinite time to live is returned unchanged.
+
 ## Using Scoped Values
 
 The `ScopedCache#get` operator returns the cached value as a `ZIO[Scope, Error, Value]`. The `Scope` in its type tells the caller how long it uses the value. The cache counts each caller that holds the value, so the value stays alive until every caller's scope closes. A caller must not use the value after its scope closes.

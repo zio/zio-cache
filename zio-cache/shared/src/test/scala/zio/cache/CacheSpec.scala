@@ -74,6 +74,68 @@ object CacheSpec extends ZIOSpecDefault {
         }
       }
     ),
+    suite("TimeToLive")(
+      test("jittered time to live stays within the given bounds") {
+        check(Gen.long(1, 1000000), Gen.double(0.0, 3.0), Gen.double(0.0, 3.0), Gen.double(0.0, 1.0)) {
+          (seconds, a, b, random) =>
+            val min  = math.min(a, b)
+            val max  = math.max(a, b)
+            val base = seconds.seconds
+            val jittered =
+              TimeToLive.jittered[String, Int]((_: Exit[String, Int]) => base, min = min, max = max, () => random)
+
+            val result = jittered(Exit.succeed(1)).toNanos
+
+            assertTrue(
+              result >= (base.toNanos * min).toLong,
+              result <= (base.toNanos * max).toLong
+            )
+        }
+      },
+      test("jittered time to live varies between samples") {
+        val factors = Iterator(0.0, 0.25, 0.5, 0.75)
+        val jittered = TimeToLive.jittered[String, Int](
+          (_: Exit[String, Int]) => 10.seconds,
+          min = 0.5,
+          max = 1.5,
+          () => factors.next()
+        )
+
+        val samples = List.fill(4)(jittered(Exit.succeed(1)).toNanos)
+
+        assertTrue(samples.distinct.size > 1)
+      },
+      test("jittered time to live is applied to failed lookups") {
+        val timeToLive: Exit[String, Int] => Duration =
+          TimeToLive.jittered((_: Exit[String, Int]) => 1.minute, min = 1.0, max = 1.0)
+
+        assertTrue(timeToLive(Exit.fail("boom")) == 1.minute)
+      },
+      test("jittered keeps an infinite time to live unchanged") {
+        val timeToLive: Exit[String, Int] => Duration =
+          TimeToLive.jittered((_: Exit[String, Int]) => Duration.Infinity, min = 0.9, max = 1.1)
+
+        assertTrue(timeToLive(Exit.fail("boom")) == Duration.Infinity)
+      },
+      test("jittered rejects a negative min") {
+        assertZIO(
+          ZIO
+            .attempt(
+              TimeToLive.jittered[String, Int]((_: Exit[String, Int]) => 1.minute, min = -0.1, max = 1.1)
+            )
+            .exit
+        )(fails(isSubtype[IllegalArgumentException](anything)))
+      },
+      test("jittered rejects a min greater than max") {
+        assertZIO(
+          ZIO
+            .attempt(
+              TimeToLive.jittered[String, Int]((_: Exit[String, Int]) => 1.minute, min = 1.1, max = 0.9)
+            )
+            .exit
+        )(fails(isSubtype[IllegalArgumentException](anything)))
+      }
+    ),
     suite("`refresh` method")(
       test("should update the cache with a new value") {
         def inc(n: Int) = n * 10
