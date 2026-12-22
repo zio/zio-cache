@@ -1,4 +1,4 @@
-val zioSbtVersion      = "0.8.14"
+val zioSbtVersion      = "0.8.16"
 val scalaNativeVersion = "0.5.14"
 
 addSbtPlugin(("dev.zio" % "zio-sbt-ecosystem" % zioSbtVersion).exclude("org.scala-native", "sbt-scala-native"))
